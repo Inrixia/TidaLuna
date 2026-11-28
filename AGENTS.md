@@ -4,14 +4,26 @@ Guidance for coding agents (and humans) in repo.
 
 Luna (TidaLuna) = client mod for TIDAL desktop app (Electron). Takes over TIDAL app entry, loads plugin system into page. pnpm workspace (`native`, `render`, `plugins/*`), TypeScript, esbuild bundling.
 
+## Skills
+
+`.agents/skills/` holds shared skills vendored from [Inrixia/.claude](https://github.com/Inrixia/.claude) by `pnpm run updateSkills` (list: `agentSkills` in `package.json`). Don't edit them here: change a skill by PR to Inrixia/.claude, then rerun. Read the matching `SKILL.md` before starting; this file wins on conflict.
+
+- Writing or refactoring any code: `code-design`
+- Editing `.ts`/`.tsx`: `typescript`
+- React components/hooks: `react`
+- Writing or fixing tests: `vitest`
+- Reviewing, debugging or fixing a bug: `review`
+- Running, starting, or testing Luna or TIDAL, checking plugin loading, debugging runtime bugs, finding internals to hook, or screenshotting UI: `tidal-test-instance` (repo-owned)
+
 ## Commands
 
 - `pnpm i`: install.
 - `pnpm run build`: clean build into `dist/`. `pnpm run watch` rebuilds on change.
 - `pnpm exec tsc --noEmit -p .`: typecheck (few sec). master already has errors; judge only errors in touched code.
-- `pnpm test`: unit tests (vitest). `native/**` + `build/**` run in the node project, `render/**`, `plugins/**` + `test/**` in happy-dom. `pnpm run coverage` adds a v8 report and enforces the floors in `test/coverageThresholds.ts`. Tests sit next to the code as `*.test.ts`.
+- `pnpm test`: unit tests (vitest). `native/**` + `build/**` run in the node project, `render/**`, `plugins/**` + `test/**` in happy-dom. `pnpm run coverage` adds a v8 report and enforces the floors in `.github/coverage-thresholds.json`. Tests sit next to the code as `*.test.ts`.
 - Tests import `@luna/core` as usual but get `test/harness/core.ts` instead: it re-exports the real `requestCache`, `unloadSet`, `ReactiveStore`, `findModule` helpers, `buildActions`, `interceptors` and `Tracer`, and fakes only `reduxStore` (a real redux store shaped like TIDAL's, `test/harness/tidalStore.ts`), `LunaPlugin` and `modules`. `render/src/index.ts` boots TIDAL (top-level `await` on its scripts) so it can never be imported in a test. Anything importing `render/src/LunaPlugin.ts` (`SettingsTransfer`, `applySeedSettings`) must be `vi.mock`ed.
-- Verify with typecheck + tests + build. For runtime behaviour, run TIDAL test instance ([docs/test-instances.md](docs/test-instances.md)); `.claude/skills/tidal-test-instance/` has script that sets one up in `.tidal-test/` (Windows, Linux) and drives it: page + main-process eval, console logs, live reload, TIDAL render/native source dump to grep for hooks, screenshots. Writing tests is documented in [docs/testing.md](docs/testing.md).
+- Verify with typecheck + tests + build. For runtime behaviour, run TIDAL test instance ([docs/test-instances.md](docs/test-instances.md)); `.agents/skills/tidal-test-instance/` has script that sets one up in `.tidal-test/` (Windows, Linux) and drives it: page + main-process eval, console logs, live reload, TIDAL render/native source dump to grep for hooks, screenshots. Writing tests is documented in [docs/testing.md](docs/testing.md).
+- Test instance: `node .agents/skills/tidal-test-instance/tidal.mjs start` (no `--instance`) creates your own instance and prints its name; pass `--instance <name>` to every later command. Never share one with other agents.
 - `pnpm run format` broken (targets nonexistent `./src`). Run `pnpm exec prettier --write <file>` on files you create.
 
 ## Architecture
@@ -64,15 +76,23 @@ Plugin changes (native too) apply on plugin reload or live reload; `render/` + `
 - Don't hand-roll mechanics with shared owner, e.g. finding TIDAL modules/functions, DOM watching, hooking Redux/TIDAL state, timers + listeners tied to `unloads`, styles, IPC, TIDAL API, media data. Check for helper first.
 - Write generically reusable code in owning layer, exported from its barrel: renderer helpers in `lib`, main-process helpers in `lib.native`, components in `ui`, loader-level code in `render/` or `native/`. Keep only plugin-specific logic in plugin.
 
+## Luna smells
+
+On top of the `code-design` skill:
+
+- A raw platform API where a Luna helper exists (see Reuse before writing): `observe`, not `new MutationObserver`.
+- Anything registered without `unloads`: listeners, observers, timers, style tags, redux intercepts.
+- `console.log` where a `Tracer` is available.
+
 ## Style
 
 - Prettier: tabs, `printWidth` 145, semicolons. Many files not Prettier-clean; match surrounding code, don't reformat files you only edit.
 
 ## Tests
 
-- Fixes + features come with a test: vitest, in `<file>.test.ts` beside the code it tests. Layout, the `@luna/core` harness and the coverage rules are in [docs/testing.md](docs/testing.md).
+- Tests: vitest, in `<file>.test.ts` beside the code it tests. Layout, the `@luna/core` harness and the coverage rules are in [docs/testing.md](docs/testing.md).
 - Run `pnpm test` before PR; CI runs it on every PR (`.github/workflows/test.yml`).
-- Coverage floors live in `test/coverageThresholds.ts` and only ever go up. When your PR raises coverage, `pnpm run coverage:thresholds` lifts them to just under what the suite now measures; CI runs the same thing on every push to `master`/`dev` and commits the result, so the file stays current without anyone remembering to bump it. Never lower a floor to make a build pass — add the test instead.
+- Coverage floors live in `.github/coverage-thresholds.json` and only ever go up. CI runs the shared coverage action (`Inrixia/helpers.ts/.github/actions/coverage`) on every push to `master`/`dev` to raise them to just under what the suite now measures and commit the result, so the file stays current without anyone remembering to bump it. Never lower a floor to make a build pass — add the test instead.
 
 ## Gotchas
 

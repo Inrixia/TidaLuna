@@ -455,11 +455,10 @@ describe("install / uninstall", () => {
 		expect(lunaCore.api.uninstall).toHaveBeenCalledWith(plugin.url);
 
 		await settle();
-		// `uninstall` deletes the entry, but ReactiveStore writes changes on a later microtask, so the write that
-		// follows its delete puts a copy of the plugin back with installed:false. Reported as a bug; what must hold is
-		// that it is no longer installed.
-		const lingering = await LunaPlugin.pluginStorage.get<LunaPluginStorage>("unA");
-		expect(lingering?.installed ?? false).toBe(false);
+		// The write that follows setting installed = false must not land after the delete: the entry is gone, not a
+		// lingering copy of the plugin that would come back on the next start
+		expect(await LunaPlugin.pluginStorage.get<LunaPluginStorage>("unA")).toBeUndefined();
+		expect(await LunaPlugin.pluginStorage.keys()).not.toContain("unA");
 	});
 });
 
@@ -844,14 +843,11 @@ describe("ipc handlers", () => {
 		await settle();
 		expect(base.plugin.exports).toBeUndefined();
 		expect(dependant.plugin.exports).toBeUndefined();
-		// `window.close` doesn't await each unload, so the dependant is unloaded twice: once by the dependency it is
-		// reached through, and once by the loop itself before the first unload cleared its unloads. Real behaviour,
-		// reported as a bug (unload functions are expected to be idempotent).
+		// `window.close` doesn't await each unload, but each plugin is only unloaded once: the dependant is reached through
+		// its dependency first, and the loop's call joins the unload already in flight instead of running it again
 		expect(log).toEqual([
 			"load:ipcA",
 			"load:ipcB",
-			"unload:ipcB",
-			"onUnload:ipcB",
 			"unload:ipcB",
 			"onUnload:ipcB",
 			"unload:ipcA",
