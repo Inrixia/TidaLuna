@@ -1,7 +1,7 @@
 import { fileURLToPath } from "url";
 import { defineConfig } from "vitest/config";
 
-import { coverageThresholds } from "./test/coverageThresholds";
+import thresholds from "./.github/coverage-thresholds.json" with { type: "json" };
 
 const resolvePath = (relative: string) => fileURLToPath(new URL(relative, import.meta.url));
 
@@ -66,7 +66,7 @@ export default defineConfig({
 				test: {
 					name: "node",
 					environment: "node",
-					include: ["native/**/*.test.ts", "build/**/*.test.ts"],
+					include: ["native/**/*.test.ts", "build/**/*.test.ts", ".agents/skills/**/*.test.ts"],
 					setupFiles: [resolvePath("./test/setup-node.ts")],
 					// Under coverage instrumentation a file with a heavy import graph is far slower than its dry run
 					testTimeout: 30_000,
@@ -99,8 +99,8 @@ export default defineConfig({
 				"plugins/ui/src/SettingsPage/PluginsTab/installedPlugins.ts",
 			],
 			exclude: untestable,
-			// Floors live in test/coverageThresholds.ts so the PR comment reports the same numbers CI enforces
-			thresholds: coverageThresholds,
+			// Floors live in .github/coverage-thresholds.json so CI and Vitest share the same numbers
+			thresholds,
 		},
 	},
 });
