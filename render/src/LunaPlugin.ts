@@ -1,5 +1,5 @@
 // Ensure that @triton/lib is loaded onto window for plugins to use shared memory space
-import { rejectNotOk, Semaphore, Signal } from "@inrixia/helpers";
+import { asyncDebounce, rejectNotOk, Semaphore, Signal } from "@inrixia/helpers";
 import { unloadSet, type LunaUnloads } from "./helpers/unloadSet";
 import { ReactiveStore } from "./ReactiveStore";
 import { store as obyStore } from "oby";
@@ -548,16 +548,12 @@ export class LunaPlugin {
 	/**
 	 * Are you sure you didnt mean disable() or reload()?
 	 * This will unload the plugin without disabling it!
+	 *
+	 * `window.close` unloads every plugin, while unload() also takes a plugin's dependants down, so the same plugin can be
+	 * reached twice before the first unload has finished. Its unload functions aren't required to be idempotent, so a second
+	 * call joins the unload already in flight instead of running them again.
 	 */
-	private unloading?: Promise<void>;
-	/**
-	 * Unload this plugin and its dependants. Callers at the same time share one unload: two revoked plugins stopping at once
-	 * (LunaPlugin.applyRevocations) can both reach a dependant they share, whose unloads must run once
-	 */
-	private unload(): Promise<void> {
-		return (this.unloading ??= this.unloadOnce().finally(() => (this.unloading = undefined)));
-	}
-	private async unloadOnce(): Promise<void> {
+	private unload = asyncDebounce(async (): Promise<void> => {
 		const wasLoaded = this.exports !== undefined;
 		try {
 			this.loading._ = true;
@@ -576,7 +572,7 @@ export class LunaPlugin {
 				this.trace.log("Unloaded");
 			}
 		}
-	}
+	});
 	/**
 	 * Load the plugin if it is enabled
 	 */
