@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { setIpcHandler } from "../../test/setup-node";
 import { LunaPlugin, type LunaPluginStorage } from "./LunaPlugin";
+import { rawSha256, type RevokedFile, type VerifiedFile } from "./helpers/registry";
 import { LunaRegistry } from "./LunaRegistry";
 
 /**
@@ -194,6 +195,10 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+	// Forgotten first: clearing the lists would load this test's plugins again in the background
+	for (const url of Object.keys(LunaPlugin.plugins)) delete LunaPlugin.plugins[url];
+	LunaRegistry.revoked._ = undefined;
+	LunaRegistry.verified._ = undefined;
 	vi.useRealTimers();
 	vi.restoreAllMocks();
 	vi.unstubAllGlobals();
@@ -761,5 +766,170 @@ describe("ipc handlers", () => {
 			"unload:ipcA",
 			"onUnload:ipcA",
 		]);
+	});
+});
+
+describe("registry", () => {
+	/** A revoked.json (already checked: the signature is LunaRegistry's job, see LunaRegistry.test.ts) revoking these raw sha256s */
+	const revoking = (serial: number, ...shas: string[]): RevokedFile => ({
+		schema: 1,
+		kind: "revoked",
+		serial,
+		entries: Object.fromEntries(shas.map((sha) => [sha, { reason: "steals tokens", report: "https://example.com/report" }])),
+	});
+	const verifying = (...entries: [string, string][]): VerifiedFile => ({
+		schema: 1,
+		kind: "verified",
+		serial: 1,
+		entries: Object.fromEntries(entries.map(([sha, name]) => [sha, { id: name, name }])),
+	});
+	/** What the loader hashes of a served bundle: the code with the sourceURL line it appends */
+	const servedSha = (url: string, code: string) => rawSha256(`${code}\n//# sourceURL=${url}.mjs`);
+	const v2Code = (name: string) => pluginCode(name, `globalThis.__lunaTest.log.push("v2");`);
+
+	test("code the registry revoked is not loaded, and the card says why", async () => {
+		const url = nextUrl("revokedAtStart");
+		LunaRegistry.revoked._ = revoking(1, await servedSha(url, pluginCode("revokedAtStart")));
+		const { plugin } = await createPlugin("revokedAtStart", { url });
+		await settle();
+
+		expect(plugin.exports).toBeUndefined();
+		expect(log).toEqual([]);
+		expect(plugin.revoked._?.reason).toBe("steals tokens");
+		expect(plugin.loadError._).toContain("Revoked by the Luna plugin registry: steals tokens");
+	});
+
+	test("a revoked.json that arrives while the plugin runs stops it, and one that lifts the revocation loads it again", async () => {
+		const { plugin } = await createPlugin("revokedLater");
+		expect(plugin.exports).toBeDefined();
+		const sha = plugin.package!.rawSha256!;
+		expect(sha).toMatch(/^[0-9a-f]{64}$/);
+
+		LunaRegistry.revoked._ = revoking(1, sha);
+		await settle(10);
+		expect(plugin.exports).toBeUndefined();
+		expect(plugin.revoked._?.reason).toBe("steals tokens");
+		// Still enabled: it loads again once the revocation is gone
+		expect(plugin.enabled).toBe(true);
+		expect(log).toEqual(["load:revokedLater", "unload:revokedLater", "onUnload:revokedLater"]);
+
+		LunaRegistry.revoked._ = revoking(2);
+		await settle(10);
+		expect(plugin.exports).toBeDefined();
+		expect(plugin.revoked._).toBeUndefined();
+		expect(plugin.loadError._).toBeUndefined();
+	});
+
+	test("a dependant of a revoked plugin is unloaded and says it waits for the revoked one", async () => {
+		const base = await createPlugin("revBase");
+		const dependant = await createPlugin("revDependant");
+		base.plugin.addDependant(dependant.plugin);
+		LunaRegistry.revoked._ = revoking(1, base.plugin.package!.rawSha256!);
+		await settle(10);
+
+		expect(base.plugin.exports).toBeUndefined();
+		expect(dependant.plugin.exports).toBeUndefined();
+		expect(dependant.plugin.loadError._).toContain("revBase");
+	});
+
+	test("a pending update that is revoked is withdrawn, and offered again when the revocation is lifted", async () => {
+		const { url, plugin } = await createPlugin("pending");
+		const v2 = v2Code("pending");
+		serve(url, "pending", { hash: "hash-2", code: v2 });
+		await plugin.reload();
+		expect(plugin.pendingUpdate._?.hash).toBe("hash-2");
+
+		LunaRegistry.revoked._ = revoking(1, await servedSha(url, v2));
+		await settle(10);
+		expect(plugin.pendingUpdate._).toBeUndefined();
+
+		LunaRegistry.revoked._ = revoking(2);
+		await settle(10);
+		expect(plugin.pendingUpdate._?.hash).toBe("hash-2");
+	});
+
+	test("an update that is revoked when the url serves it is not offered", async () => {
+		const { url, plugin } = await createPlugin("neverOffered");
+		const v2 = v2Code("neverOffered");
+		LunaRegistry.revoked._ = revoking(1, await servedSha(url, v2));
+		serve(url, "neverOffered", { hash: "hash-2", code: v2 });
+		await plugin.reload();
+
+		expect(plugin.pendingUpdate._).toBeUndefined();
+		expect(plugin.package?.hash).toBe("hash-1");
+	});
+
+	test("an accepted update that is revoked later is replaced by the version it replaced", async () => {
+		const { url, plugin } = await createPlugin("restored");
+		const v2 = v2Code("restored");
+		serve(url, "restored", { hash: "hash-2", code: v2 });
+		await plugin.reload();
+		await plugin.acceptUpdate();
+		expect(plugin.package?.hash).toBe("hash-2");
+
+		LunaRegistry.revoked._ = revoking(1, await servedSha(url, v2));
+		await settle(20);
+
+		expect(plugin.package?.hash).toBe("hash-1");
+		expect(plugin.exports).toBeDefined();
+		expect(plugin.pendingUpdate._).toBeUndefined();
+	});
+
+	test("acceptUpdate refuses a revoked update, and an unverified one while only verified updates are on", async () => {
+		const { url, plugin } = await createPlugin("refused");
+		const v2 = v2Code("refused");
+		serve(url, "refused", { hash: "hash-2", code: v2 });
+		await plugin.reload();
+		const update = plugin.pendingUpdate._!;
+		const sha = await servedSha(url, v2);
+
+		LunaRegistry.verifiedUpdatesOnly._ = true;
+		await expect(plugin.acceptUpdate(update)).rejects.toThrow(/hasn't verified/);
+		expect(plugin.package?.hash).toBe("hash-1");
+		// The registry verifies it, then revokes it
+		LunaRegistry.verified._ = verifying([sha, "refused"]);
+		expect(LunaRegistry.updateOffered(sha, "refused")).toBe(true);
+		LunaRegistry.revoked._ = revoking(1, sha);
+		await expect(plugin.acceptUpdate(update)).rejects.toThrow(/revoked/);
+		expect(plugin.package?.hash).toBe("hash-1");
+		// A revoked update is dropped when it is refused
+		expect(plugin.pendingUpdate._).toBeUndefined();
+	});
+
+	test("an update waiting while only verified updates are on is announced once the registry verifies it", async () => {
+		LunaRegistry.verifiedUpdatesOnly._ = true;
+		const { url, plugin } = await createPlugin("announced");
+		const v2 = v2Code("announced");
+		serve(url, "announced", { hash: "hash-2", code: v2 });
+		await plugin.reload();
+		expect(plugin.pendingUpdate._?.hash).toBe("hash-2");
+		const sha = await servedSha(url, v2);
+
+		vi.useFakeTimers();
+		LunaRegistry.verified._ = verifying([sha, "announced"]);
+		await vi.advanceTimersByTimeAsync(2500);
+		expect(traceLines.join("\n")).toMatch(/Plugin updates are waiting for you: .*announced/);
+	});
+
+	test("the hashes of a plugin's code are stored with it, dropped from a dump without code, and renewed by a reinstall", async () => {
+		const { plugin } = await createPlugin("hashes");
+		await settle();
+		const dumped = (await LunaPlugin.dumpStorage()) as Record<string, any>;
+		expect(dumped["hashes"].package.code).toBeUndefined();
+		expect(dumped["hashes"].package.codeSha256).toBeUndefined();
+		expect(dumped["hashes"].package.rawSha256).toBeUndefined();
+		const kept = (await LunaPlugin.dumpStorage(false)) as Record<string, any>;
+		expect(kept["hashes"].package.rawSha256).toMatch(/^[0-9a-f]{64}$/);
+
+		// A stored package with stale code and hashes of an uninstalled plugin: install takes what the url serves now
+		const stale = { ...plugin.package!, code: "old", codeSha256: "a", rawSha256: "b", bomRawSha256: "c" };
+		delete LunaPlugin.plugins[plugin.url];
+		const again = await LunaPlugin.fromStorage({ url: plugin.url, installed: false, enabled: false, package: stale } as any);
+		expect(again).not.toBe(plugin);
+		expect(again.package?.rawSha256).toBe("b");
+		await again.install();
+		await settle();
+		expect(again.package?.rawSha256).toMatch(/^[0-9a-f]{64}$/);
+		expect(again.package?.bomRawSha256).toBeUndefined();
 	});
 });
