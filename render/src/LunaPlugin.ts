@@ -443,6 +443,8 @@ export class LunaPlugin {
 	private importing?: Map<LunaPlugin, number>;
 	/** Counts this plugin's unloads, so a dependant can tell its dependency was unloaded while it was imported */
 	private unloadCount = 0;
+	/** An unload is in flight (see unload) */
+	private unloading = false;
 	/**
 	 * This plugin (not loaded) waits for `dependency`, the one way every path does it: as its dependant, so its next load loads this plugin;
 	 * the card says why unless it is merely on its way (enabled, no load error); and if it is loaded already (its dependants loop may have
@@ -456,7 +458,7 @@ export class LunaPlugin {
 			pending: dependency.enabled && dependency.installed !== false && dependency.loadError._ === undefined,
 		});
 		setTimeout(() => {
-			if (dependency.exports === undefined || dependency.unloading !== undefined || this.exports !== undefined) return;
+			if (dependency.exports === undefined || dependency.unloading || this.exports !== undefined) return;
 			this.load().catch(this.trace.err.withContext(`Failed to load after ${dependency.name} loaded`));
 		});
 	}
@@ -555,6 +557,7 @@ export class LunaPlugin {
 	 */
 	private unload = asyncDebounce(async (): Promise<void> => {
 		const wasLoaded = this.exports !== undefined;
+		this.unloading = true;
 		try {
 			this.loading._ = true;
 			// Unload dependants before unloading this plugin
@@ -571,6 +574,7 @@ export class LunaPlugin {
 				this.unloadCount++;
 				this.trace.log("Unloaded");
 			}
+			this.unloading = false;
 		}
 	});
 	/**
@@ -1099,7 +1103,7 @@ export class LunaPlugin {
 			// since the import, so it loads this plugin once it loads again (see waitFor for one loaded already)
 			const dependency = changedDependency(imported, (plugin) => ({
 				unloadCount: plugin.unloadCount,
-				unloading: plugin.unloading !== undefined,
+				unloading: plugin.unloading,
 				loaded: plugin.exports !== undefined,
 			}));
 			if (dependency !== undefined) {
