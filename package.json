@@ -28,7 +28,8 @@
 		"test": "vitest run",
 		"test:watch": "vitest",
 		"coverage": "vitest run --coverage",
-		"coverage:ci": "vitest run --coverage --reporter=default --reporter=json --outputFile.json=coverage/test-results.json"
+		"coverage:ci": "vitest run --coverage --reporter=default --reporter=json --outputFile.json=coverage/test-results.json",
+		"legacy-serial": "node scripts/legacyMinSerial.mjs"
 	},
 	"agentSkills": {
 		"source": "Inrixia/.claude",
