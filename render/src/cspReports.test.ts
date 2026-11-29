@@ -45,12 +45,13 @@ describe("cspReports", () => {
 		expect(trace.log).toHaveBeenCalledWith("CSP report-only: img-src https://cdn.example.com (from https://luna)");
 	});
 
-	test("ignores a violation the browser enforced rather than reported", () => {
-		// An enforced policy blocked the request: that is TIDAL's business, not what this log maps
+	test("keeps a violation the browser enforced apart from the same one reported", () => {
+		// Luna's enforced connect-src blocked the request (Settings > Network): its own report, marked as enforced
 		violation({ disposition: "enforce" });
+		violation();
 
-		expect(cspReports.size).toBe(0);
-		expect(trace.log).not.toHaveBeenCalled();
+		expect(cspReports.size).toBe(2);
+		expect([...cspReports.values()].map((report) => report.enforced)).toEqual([true, undefined]);
 	});
 
 	test("counts a repeat of the same report instead of keeping another", () => {
@@ -73,12 +74,12 @@ describe("cspReports", () => {
 
 		expect(cspReports.size).toBe(3);
 		expect([...cspReports.keys()]).toEqual([
-			"img-src https://cdn.example.com https://luna",
-			"connect-src https://cdn.example.com https://luna",
-			"img-src https://cdn.example.com https://other.example",
+			"report img-src https://cdn.example.com https://luna",
+			"report connect-src https://cdn.example.com https://luna",
+			"report img-src https://cdn.example.com https://other.example",
 		]);
 		// The same origin under another path counted against the first report instead of being kept apart
-		expect(cspReports.get("img-src https://cdn.example.com https://luna")?.count).toBe(2);
+		expect(cspReports.get("report img-src https://cdn.example.com https://luna")?.count).toBe(2);
 	});
 
 	test("reduces each kind of blocked uri to what names it", () => {

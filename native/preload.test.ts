@@ -11,7 +11,7 @@ const electron = vi.hoisted(() => ({
 		on: vi.fn(),
 		once: vi.fn(),
 		removeListener: vi.fn(),
-		invoke: vi.fn(async (..._args: unknown[]) => undefined),
+		invoke: vi.fn(async (..._args: unknown[]): Promise<unknown> => undefined),
 		send: vi.fn(),
 	},
 	contextBridge: { exposeInMainWorld: vi.fn() },
@@ -74,7 +74,7 @@ describe("preload", () => {
 		it("refuses the channel only the preload may send, for invoke and send", async () => {
 			await loadPreload("https://listen.tidal.com/");
 			const bridge = page.__ipcRenderer!;
-			expect(() => bridge.invoke("__Luna.userInput", true)).toThrow("Channel __Luna.userInput is not available to the page");
+			await expect(bridge.invoke("__Luna.userInput", true)).rejects.toThrow("Channel __Luna.userInput is not available to the page");
 			expect(() => bridge.send("__Luna.userInput", true)).toThrow("Channel __Luna.userInput is not available to the page");
 			expect(electron.ipcRenderer.invoke).not.toHaveBeenCalledWith("__Luna.userInput", expect.anything());
 			expect(userInputSent()).toEqual([]);
@@ -83,10 +83,10 @@ describe("preload", () => {
 		it("passes every other channel through", async () => {
 			await loadPreload("https://listen.tidal.com/");
 			const bridge = page.__ipcRenderer!;
-			await bridge.invoke("__Luna.renderJs", 1);
-			bridge.send("__Luna.something", 2);
-			expect(electron.ipcRenderer.invoke).toHaveBeenCalledWith("__Luna.renderJs", 1);
-			expect(electron.ipcRenderer.send).toHaveBeenCalledWith("__Luna.something", 2);
+			await bridge.invoke("__Luna.getSeedSettings", 1);
+			bridge.send("update-info", 2);
+			expect(electron.ipcRenderer.invoke).toHaveBeenCalledWith("__Luna.getSeedSettings", 1);
+			expect(electron.ipcRenderer.send).toHaveBeenCalledWith("update-info", 2);
 		});
 
 		it("is exposed through contextBridge when the page is isolated, and on the window when it is not", async () => {
@@ -170,9 +170,18 @@ describe("preload", () => {
 		const preloadErrCalls = () => electron.ipcRenderer.invoke.mock.calls.filter(([channel]) => channel === "__Luna.preloadErr");
 
 		const flushAsync = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+		/** A Luna page: the main process answers isLunaPage and serves the render bundle, then executeJavaScript is what fails */
+		const lunaPage = (preloadErr?: Error) =>
+			electron.ipcRenderer.invoke.mockImplementation(async (channel: unknown) => {
+				if (channel === "__Luna.isLunaPage") return true;
+				if (channel === "__Luna.renderJs") return "";
+				if (channel === "__Luna.preloadErr" && preloadErr !== undefined) throw preloadErr;
+				return undefined;
+			});
 
 		it("reports __Luna.preloadErr once without an unhandled rejection when executeJavaScript fails", async () => {
 			const err = new Error("boom");
+			lunaPage();
 			electron.webFrame.executeJavaScript.mockRejectedValueOnce(err);
 			const log = vi.spyOn(console, "log").mockImplementation(() => {});
 			const unhandled: unknown[] = [];
@@ -194,7 +203,7 @@ describe("preload", () => {
 			const loadErr = new Error("load failed");
 			const reportErr = new Error("not cloneable");
 			electron.webFrame.executeJavaScript.mockRejectedValueOnce(loadErr);
-			electron.ipcRenderer.invoke.mockRejectedValueOnce(reportErr);
+			lunaPage(reportErr);
 			const log = vi.spyOn(console, "log").mockImplementation(() => {});
 			const error = vi.spyOn(console, "error").mockImplementation(() => {});
 			const unhandled: unknown[] = [];
