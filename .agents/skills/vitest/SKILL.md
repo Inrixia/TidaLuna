@@ -11,8 +11,8 @@ Default test framework and test-writing rules for JS/TS projects. Verified again
 - Follow the repo's existing test layout, naming (`*.test.ts` vs `*.spec.ts`), `setupFiles`, and test helpers before introducing new patterns.
 - Never run watch mode (`vitest` without `run`). Run focused tests with `vitest run <path> -t "name"`, then run `vitest run` for the suite.
 - Test behavior through the public API, not internal implementation or private calls.
-- Keep one behavior per test with a descriptive name and clear Arrange-Act-Assert structure.
-- For bug fixes, write a failing regression test that reproduces the bug before applying the fix.
+- One behavior per test, named for the behavior or the bug it prevents. Arrange-Act-Assert by layout, no `// Arrange` / `// Act` comments.
+- For bug fixes, write a failing regression test that reproduces the bug before applying the fix, and see it fail.
 - Keep tests deterministic: use `vi.useFakeTimers()`, seeded inputs, and MSW for HTTP; never hit real external networks or rely on wall-clock time.
 - Mock at boundaries only (network, time, filesystem, randomness), not your own modules by default.
 - Type all test doubles (`vi.fn<Fn>()`, `vi.mocked(fn)`). Prefer `vi.spyOn` over manual property reassignment, and restore spies via `restoreMocks: true` or `vi.restoreAllMocks()` (`clearMocks` defaults to `true` in v5; `restoreMocks` defaults to `false`).

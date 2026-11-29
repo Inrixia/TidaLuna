@@ -36,6 +36,7 @@
 		"ref": "main",
 		"skills": [
 			"code-design",
+			"code-readability",
 			"react",
 			"review",
 			"typescript",
