@@ -1,0 +1,14 @@
+name: Update skills
+
+on:
+ schedule:
+  - cron: "0 3 * * *"
+ workflow_dispatch:
+
+permissions:
+ contents: write
+ pull-requests: write
+
+jobs:
+ update:
+  uses: Inrixia/.claude/.github/workflows/update-skills.yml@main
