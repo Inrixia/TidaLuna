@@ -40,16 +40,16 @@ class HttpError extends Error {
 }
 ```
 
-- Expected domain failures the caller must handle (validation, not-found, conflict): return a result union instead of throwing.
+- Known absence (not found, no cached value): return `undefined`. Invalid input: throw (a subclass when callers branch on it). No `{ ok, error }` bags.
+- A discriminated union only when the caller branches on distinct outcomes that each carry data:
 
 ```ts
-type Result<T, E> = { ok: true; value: T } | { ok: false; error: E };
+type SaveOutcome = { kind: "saved"; version: number } | { kind: "conflict"; current: Doc };
 
-function parsePort(raw: string): Result<number, "not-a-number" | "out-of-range"> {
+function parsePort(raw: string): number {
   const n = Number(raw);
-  if (!Number.isInteger(n)) return { ok: false, error: "not-a-number" };
-  if (n < 1 || n > 65_535) return { ok: false, error: "out-of-range" };
-  return { ok: true, value: n };
+  if (!Number.isInteger(n) || n < 1 || n > 65_535) throw new RangeError(`port ${raw}`);
+  return n;
 }
 ```
 

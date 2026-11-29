@@ -1,6 +1,6 @@
 # Review checklist
 
-Language specifics live in the `typescript`, `react`, `rust`, `vitest` skills. This list is cross-cutting. Skip categories the diff cannot affect.
+Design rules live in `code-design`, readability in `code-readability`, language specifics in the `typescript`, `react`, `rust`, `vitest` skills. This list is cross-cutting. Skip categories the diff cannot affect.
 
 ## Correctness
 - Every input class: empty, null/undefined, zero, negative, max size, unicode, duplicates, unsorted.
@@ -22,9 +22,11 @@ Language specifics live in the `typescript`, `react`, `rust`, `vitest` skills. T
 - Reinvented helpers: the codebase, stdlib or an installed dependency already does it.
 - Unneeded abstraction, options, config or indirection added "for later".
 - New dependency for a few lines of code.
-- Names say what the thing is or returns (predicates named for their answer: `isReady()`, not `shouldSkip()`).
 - Magic numbers: derive from the spec they encode, or use the smallest value tied to actual use.
 - Stringly-typed errors and states where a union/enum with data belongs.
+
+## Readability
+- Against the `code-readability` skill: lines a reader must evaluate (unnamed inline expressions, regexes in checks, nested ternaries), walls of code with no blank-line paragraphs, names too short for their scope, comments that narrate or number steps.
 
 ## Tests
 - Would the tests fail without the change? A test that passes on the old code proves nothing.
