@@ -28,8 +28,7 @@
 		"test": "vitest run",
 		"test:watch": "vitest",
 		"coverage": "vitest run --coverage",
-		"coverage:ci": "vitest run --coverage --reporter=default --reporter=json --outputFile.json=coverage/test-results.json",
-		"updateSkills": "node .agents/update-skills.mjs"
+		"coverage:ci": "vitest run --coverage --reporter=default --reporter=json --outputFile.json=coverage/test-results.json"
 	},
 	"agentSkills": {
 		"source": "Inrixia/.claude",
