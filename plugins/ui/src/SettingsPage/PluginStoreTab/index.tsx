@@ -63,6 +63,7 @@ addToStores("https://github.com/Drousis3/Tidaluna-nice-to-have-plugins/releases/
 addToStores("https://github.com/pimull/tidaluna-album-editions/releases/latest/download/store.json");
 addToStores("https://github.com/Solomag/lunatic-ui/releases/download/latest/store.json");
 addToStores("https://github.com/Fuchs-Fox/lunajam/releases/download/latest/store.json");
+addToStores("https://github.com/Goost91/luna-playlist-tweaks/releases/download/latest/store.json");
 
 export const PluginStoreTab = React.memo(() => {
 	const [_storeUrls, setPluginStores] = useState<string[]>(obyStore.unwrap(storeUrls));
