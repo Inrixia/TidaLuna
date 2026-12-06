@@ -10,6 +10,7 @@ export const showMessageBox = dialog.showMessageBox;
 export const showErrorBox = dialog.showErrorBox;
 
 export * from "./update";
+export { profilePage } from "./pageProfile";
 export {
 	audioCacheHover,
 	audioCacheOpenFolder,

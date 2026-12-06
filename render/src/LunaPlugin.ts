@@ -54,6 +54,8 @@ export type LunaPluginStorage = {
 	installed: boolean;
 	liveReload: boolean;
 	hideSettings: boolean;
+	/** When the plugin was last installed, in ms since the epoch. Missing for plugins installed before Luna kept it */
+	installedAt?: number;
 };
 
 type PartialLunaPluginStorage = Partial<LunaPluginStorage> & { url: string };
@@ -361,6 +363,11 @@ export class LunaPlugin {
 		}
 		modules[this.name] = exports;
 	}
+	/**
+	 * The url V8 gives this plugin's frames in CPU and heap profiles: the blob its module was imported from, kept after the
+	 * blob is revoked. Undefined while the plugin isn't loaded
+	 */
+	public moduleUrl?: string;
 	private readonly _unloads: LunaUnloads = new Set();
 	private get unloads() {
 		return this.exports?.unloads ?? this._unloads;
@@ -428,6 +435,7 @@ export class LunaPlugin {
 			await unloadSet(this.exports?.unloads);
 		} finally {
 			this.exports = undefined;
+			this.moduleUrl = undefined;
 			this.loading._ = false;
 			delete modules[this.name];
 			if (wasLoaded) this.trace.log("Unloaded");
@@ -537,6 +545,8 @@ export class LunaPlugin {
 		persistedStore.package = this.store.package;
 		persistedStore.installed = true;
 		persistedStore.enabled = true;
+		// this.store is a separate, display-only store while another version of the plugin was the persisted one
+		this.store.installedAt = persistedStore.installedAt = Date.now();
 
 		this.store.installed = true;
 		await this.enable();
@@ -659,6 +669,7 @@ export class LunaPlugin {
 			const blobURL = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
 			try {
 				this.exports = await import(blobURL);
+				this.moduleUrl = blobURL;
 			} finally {
 				// The imported module stays alive; the blob would otherwise keep a copy of the code per load
 				URL.revokeObjectURL(blobURL);
