@@ -7,11 +7,11 @@ import Typography from "@mui/material/Typography";
 import { useConfirm } from "material-ui-confirm";
 
 import { LunaButtonSetting, LunaNumberSetting, LunaSettings } from "../../components";
+import { formatBytes } from "../../helpers";
 
 const { trace } = Tracer("[@luna/ui]", null);
 
 const GB = 1024 ** 3;
-const formatBytes = (bytes: number) => (bytes >= GB ? `${(bytes / GB).toFixed(2)} GB` : `${(bytes / 1024 ** 2).toFixed(1)} MB`);
 
 export const LunaCacheSettings = React.memo(() => {
 	const [audio, setAudio] = React.useState<AudioCacheStats>();

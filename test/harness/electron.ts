@@ -105,6 +105,11 @@ export const session = {
 
 export const Menu = { buildFromTemplate: vi.fn(() => ({ popup: vi.fn() })), setApplicationMenu: vi.fn() };
 
+/** Only the lookup: a test returns the page objects it wants found, debugger included */
+export const webContents = {
+	getAllWebContents: vi.fn((): unknown[] => []),
+};
+
 const electron = {
 	app,
 	net,
@@ -116,6 +121,7 @@ const electron = {
 	ipcMain,
 	protocol,
 	session,
+	webContents,
 	Menu,
 	BrowserView: class {},
 	ipcRenderer: { invoke: vi.fn(), send: vi.fn(), on: vi.fn() },
@@ -153,6 +159,7 @@ const moduleMembers: readonly (keyof typeof Electron.CrossProcessExports)[] = [
 	"ipcRenderer",
 	"protocol",
 	"session",
+	"webContents",
 	"Menu",
 ];
 /** Members faked on the app itself */

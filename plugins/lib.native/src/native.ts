@@ -4,6 +4,7 @@ export const relaunch = luna.relaunch;
 export const needsElevation = luna.needsElevation;
 export const runElevatedInstall = luna.runElevatedInstall;
 export const sendToRender = luna.sendToRender;
+export const profilePage = luna.profilePage;
 
 // Electron
 export const showOpenDialog = luna.showOpenDialog;

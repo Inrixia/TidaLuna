@@ -317,6 +317,29 @@ describe("install / uninstall", () => {
 		expect(persisted?.package?.hash).toBe("hash-1");
 	});
 
+	test("install keeps when it happened, so the Plugins tab can sort by it", async () => {
+		const now = vi.spyOn(Date, "now").mockReturnValue(1_765_000_000_000);
+		const { plugin } = await createPlugin("dateP", { installed: false, enabled: false });
+		await plugin.install();
+		now.mockRestore();
+
+		expect(plugin.store.installedAt).toBe(1_765_000_000_000);
+		await settle();
+		expect((await LunaPlugin.pluginStorage.get<LunaPluginStorage>("dateP"))?.installedAt).toBe(1_765_000_000_000);
+	});
+
+	test("a loaded plugin names the module url its profile frames carry, and drops it when unloaded", async () => {
+		const { plugin } = await createPlugin("moduleP", { installed: false, enabled: false });
+		expect(plugin.moduleUrl).toBeUndefined();
+
+		await plugin.install();
+		// The test's URL.createObjectURL stub hands out data: urls in place of blob: ones
+		expect(plugin.moduleUrl).toMatch(/^data:/);
+
+		await plugin.disable();
+		expect(plugin.moduleUrl).toBeUndefined();
+	});
+
 	test("a package with nested objects persists with the sha256 of its code", async () => {
 		const author = { name: "Someone", url: "https://example.com" };
 		const { plugin } = await createPlugin("nestedP", { installed: false, enabled: false, package: { author, dependencies: { a: "1" } } });
