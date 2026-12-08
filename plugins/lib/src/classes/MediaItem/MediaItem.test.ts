@@ -178,6 +178,22 @@ describe("qualityTags", () => {
 	});
 });
 
+describe("qualityTags with a tag that has no known quality", () => {
+	const unknown = "NOT_A_TAG" as unknown as redux.MediaMetadataTag;
+
+	test("leaves the unknown tag out", () => {
+		const mediaItem = makeMediaItem(nextId(), { mediaMetadata: { tags: [unknown, "MQA"] }, audioQuality: "HI_RES" });
+
+		expect(mediaItem.qualityTags).toEqual([Quality.MQA]);
+	});
+
+	test("still adds the High placeholder to a lossy track", () => {
+		const mediaItem = makeMediaItem(nextId(), { mediaMetadata: { tags: [unknown] }, audioQuality: "HIGH" });
+
+		expect(mediaItem.qualityTags).toEqual([Quality.High]);
+	});
+});
+
 describe("bestQuality", () => {
 	test("is the highest of the metadata tags and TIDAL's audioQuality", () => {
 		const mediaItem = makeMediaItem(nextId(), { mediaMetadata: { tags: ["LOSSLESS"] }, audioQuality: "HI_RES_LOSSLESS" });
@@ -187,6 +203,20 @@ describe("bestQuality", () => {
 
 	test("is the audioQuality when the tags don't have a quality", () => {
 		expect(makeMediaItem(nextId(), { mediaMetadata: { tags: [] }, audioQuality: "LOW" }).bestQuality).toBe(Quality.Lowest);
+	});
+
+	test("ignores a tag with no known quality instead of reporting Lowest", () => {
+		const unknown = "NOT_A_TAG" as unknown as redux.MediaMetadataTag;
+		const mediaItem = makeMediaItem(nextId(), { mediaMetadata: { tags: [unknown, "LOSSLESS"] }, audioQuality: "LOW" });
+
+		expect(mediaItem.bestQuality).toBe(Quality.High);
+	});
+
+	test("defaults a spatial-only track with an unknown tag to HiRes", () => {
+		const unknown = "NOT_A_TAG" as unknown as redux.MediaMetadataTag;
+		const mediaItem = makeMediaItem(nextId(), { mediaMetadata: { tags: ["DOLBY_ATMOS", unknown] }, audioQuality: "LOSSLESS" });
+
+		expect(mediaItem.bestQuality).toBe(Quality.HiRes);
 	});
 
 	test("ignores the spatial tags, which say nothing about the quality of the stream", () => {
@@ -416,32 +446,40 @@ describe("fromId", () => {
 		expect(mediaItem?.contentType).toBe("video");
 	});
 
-	test("loads the item through TIDAL when its store doesn't have it", async () => {
-		const id = nextId();
-		const tidalItem = track(id, { title: "Loaded" });
+	type DispatchedAction = { type?: string; payload?: unknown };
+	/**
+	 * TIDAL's action creators are what run Luna's interceptors (see exposeTidalInternals.patchAction), so a load's
+	 * response has to be built by a patched creator: dispatching the action object alone would not reach the wait.
+	 */
+	const tidalAction = (type: string) => {
+		const actionCreators = { _: (actionType: string) => (payload?: unknown) => ({ type: actionType, payload }) };
+		window.patchAction(actionCreators);
+		return actionCreators._(type);
+	};
+	/** TIDAL answers each load with its own action, dispatched after the one that asked for it: `answers` are used in order, one per load */
+	const answerLoads = (...answers: Array<() => void>) => {
 		const storeDispatch = reduxStore.dispatch.bind(reduxStore);
-		type DispatchedAction = { type?: string; payload?: unknown };
-		/**
-		 * TIDAL's action creators are what run Luna's interceptors (see exposeTidalInternals.patchAction), so the load's
-		 * response has to be built by a patched creator — dispatching the action object alone would not reach the wait.
-		 */
-		const tidalAction = (type: string) => {
-			const actionCreators = { _: (actionType: string) => (payload?: unknown) => ({ type: actionType, payload }) };
-			window.patchAction(actionCreators);
-			return actionCreators._(type);
-		};
-		const dispatch = vi.spyOn(reduxStore, "dispatch").mockImplementation((action: DispatchedAction) => {
+		const pending = [...answers];
+		return vi.spyOn(reduxStore, "dispatch").mockImplementation((action: DispatchedAction) => {
 			const result = storeDispatch(action as never);
 			if (action.type === "content/LOAD_SINGLE_MEDIA_ITEM") {
-				// TIDAL answers a load with its own action, dispatched after the one that asked for it
-				void Promise.resolve().then(() => {
-					// Building the action through the patched creator is what lets the wait see it
-					const loaded = tidalAction("content/LOAD_SINGLE_MEDIA_ITEM_SUCCESS");
-					reduxStore.dispatch(loaded({ mediaItem: { type: "track", item: tidalItem } }) as never);
-				});
+				const answer = pending.shift();
+				if (answer) void Promise.resolve().then(answer);
 			}
 			return result;
 		});
+	};
+	const loaded = (tidalItem: redux.Track) => () => {
+		// Building the action through the patched creator is what lets the wait see it
+		reduxStore.dispatch(tidalAction("content/LOAD_SINGLE_MEDIA_ITEM_SUCCESS")({ mediaItem: { type: "track", item: tidalItem } }) as never);
+	};
+	const failed = (payload?: unknown) => () => {
+		reduxStore.dispatch(tidalAction("content/LOAD_SINGLE_MEDIA_ITEM_FAIL")(payload) as never);
+	};
+
+	test("loads the item through TIDAL when its store doesn't have it", async () => {
+		const id = nextId();
+		const dispatch = answerLoads(loaded(track(id, { title: "Loaded" })));
 
 		const mediaItem = await MediaItem.fromId(id);
 
@@ -451,5 +489,87 @@ describe("fromId", () => {
 		]);
 		expect((dispatch.mock.calls[0][0] as DispatchedAction).payload).toEqual({ id, itemType: "track" });
 		expect(mediaItem?.tidalItem.title).toBe("Loaded");
+	});
+
+	test("resolves undefined when TIDAL answers the load with a failure that carries no payload", async () => {
+		// A failed load with no payload: the destructuring in fetchMediaItem must not throw a TypeError
+		answerLoads(failed());
+
+		await expect(MediaItem.fromId(nextId())).resolves.toBeUndefined();
+	});
+
+	test("resolves undefined when TIDAL answers the load with a failure payload", async () => {
+		answerLoads(failed({ error: { message: "gone" } }));
+
+		await expect(MediaItem.fromId(nextId())).resolves.toBeUndefined();
+	});
+
+	test("a failed load frees the load lock for the next one", async () => {
+		const secondId = nextId();
+		// One load at a time: the second only starts once the first has finished, however it finished
+		answerLoads(failed(), loaded(track(secondId, { title: "Second" })));
+
+		const [first, second] = await Promise.all([MediaItem.fromId(nextId()), MediaItem.fromId(secondId)]);
+
+		expect(first).toBeUndefined();
+		expect(second?.tidalItem.title).toBe("Second");
+	});
+});
+
+describe("fromIsrc", () => {
+	let isrcSeq = 0;
+	/** A fresh isrc each time: fromIsrc remembers its answers */
+	const nextIsrc = () => `TESTISRC${++isrcSeq}`;
+	type Found = { tags?: string[]; loaded?: Quality | null };
+	/** TIDAL's isrc lookup finds these tracks in this order; `loaded` is the best quality of the item MediaItem.fromId gives for it, null for none */
+	const lookup = (...found: Found[]) => {
+		const ids = found.map(() => String(nextId()));
+		vi.spyOn(TidalApi, "isrc").mockImplementation(async function* () {
+			for (const [i, { tags }] of found.entries()) yield { id: ids[i], attributes: { mediaTags: tags } } as never;
+		});
+		const loads: string[] = [];
+		vi.spyOn(MediaItem, "fromId").mockImplementation((async (id: redux.ItemId) => {
+			loads.push(String(id));
+			const { loaded } = found[ids.indexOf(String(id))];
+			return loaded === null || loaded === undefined ? undefined : ({ id, bestQuality: loaded } as unknown as MediaItem);
+		}) as never);
+		return { ids, loads };
+	};
+	afterEach(() => vi.restoreAllMocks());
+
+	test("picks the only track even when it has no tags or none Luna knows", async () => {
+		const { ids } = lookup({ tags: [], loaded: Quality.High });
+		await expect(MediaItem.fromIsrc(nextIsrc())).resolves.toMatchObject({ id: ids[0] });
+
+		const unknown = lookup({ tags: ["SOMETHING_NEW"], loaded: Quality.Lowest });
+		await expect(MediaItem.fromIsrc(nextIsrc())).resolves.toMatchObject({ id: unknown.ids[0] });
+	});
+
+	test("takes a later track only when its tags say it is better", async () => {
+		const better = lookup({ tags: ["LOSSLESS"], loaded: Quality.High }, { tags: ["MQA"], loaded: Quality.MQA });
+		await expect(MediaItem.fromIsrc(nextIsrc())).resolves.toMatchObject({ id: better.ids[1] });
+
+		const worse = lookup(
+			{ tags: ["MQA"], loaded: Quality.MQA },
+			{ tags: ["LOSSLESS"], loaded: Quality.High },
+			{ tags: [], loaded: Quality.Lowest },
+		);
+		await expect(MediaItem.fromIsrc(nextIsrc())).resolves.toMatchObject({ id: worse.ids[0] });
+		// The worse tracks are not even loaded
+		expect(worse.loads).toEqual([worse.ids[0]]);
+	});
+
+	test("stops loading once a track has the highest quality", async () => {
+		const { ids, loads } = lookup({ tags: ["HIRES_LOSSLESS"], loaded: Quality.Max }, { tags: ["HIRES_LOSSLESS"], loaded: Quality.Max });
+		await expect(MediaItem.fromIsrc(nextIsrc())).resolves.toMatchObject({ id: ids[0] });
+		expect(loads).toEqual([ids[0]]);
+	});
+
+	test("goes on to the next track when one can't be loaded, and is undefined when none can", async () => {
+		const some = lookup({ tags: ["MQA"], loaded: null }, { tags: [], loaded: Quality.High });
+		await expect(MediaItem.fromIsrc(nextIsrc())).resolves.toMatchObject({ id: some.ids[1] });
+
+		lookup({ tags: ["MQA"], loaded: null });
+		await expect(MediaItem.fromIsrc(nextIsrc())).resolves.toBeUndefined();
 	});
 });

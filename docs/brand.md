@@ -32,6 +32,10 @@ needs at build time, so a Luna install is still just the files esbuild wrote.
   in the settings page is branded beyond the version card, which uses the app icon, so a theme that turns the page light
   has nothing of ours to wash out.
 - Rasters are only kept where a format is required (`.ico` for Windows, PNG for GitHub and stores). Prefer the SVG.
+- Rasters are stored as small as the format allows: recompressed losslessly, and the full-window screenshots in
+  `docs/brand/` at half scale. `app-icon-256.png` is the one file quantised to a 256 colour palette, because it is
+  inlined into the native bundle and only drawn at taskbar size. Palette compression on the gradient artwork bands
+  visibly, so the files people look at keep 24 bits.
 
 ## Licence
 
