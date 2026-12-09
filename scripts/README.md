@@ -12,9 +12,10 @@ Three parts:
 | `scripts/checkPatches.ts` | every `tidalPatches` entry against a `tidal.mjs dump`                                      | a dump      | when you have one                      |
 | `scripts/smoke.ts`        | the probes, end to end                                                                     | yes         | before a release, after a TIDAL update |
 
-## Why not an agent
+## Why a model never decides a verdict
 
-`tidal.mjs eval` prints `JSON.stringify(result.value)`, so every probe already returns data. A verdict read out of a
+`tidal.mjs eval` prints `JSON.stringify(result.value)`, so every probe already returns data. An agent may drive the run,
+but it does not judge it: a verdict read out of a
 model's prose is non-deterministic, can't gate a PR, costs money per run, and cannot be reviewed, because the assertion
 is English. Worse, a scenario that says "adapt to the class's current methods" derives the expected behaviour from the
 code under test, so a broken contract gets adopted as the expected answer. Everything here is a comparison.
@@ -63,7 +64,7 @@ only at runtime, when `redux.actions["..."]` turns out to be `undefined`.
 `checkPatches.ts` does the same for the patch list:
 
 ```bash
-node .claude/skills/tidal-test-instance/tidal.mjs dump
+node .agents/skills/tidal-test-instance/tidal.mjs dump
 pnpm exec tsx scripts/checkPatches.ts            # or pass a dump dir
 ```
 
@@ -75,24 +76,20 @@ It prints `applied` / `stale` / `noop` / `absent` per patch and exits 1 if a pat
 The probes read state; they do not start playback, move the window, install plugins or write to the repo. The
 login-dependent check does not put account data in its output - it reports counts and verdicts, not titles or ids.
 
-## Running it on a runner (`.github/workflows/smoke.yml`)
+## Running a live pass
 
-Manual (`workflow_dispatch`) only, for release prep and after a TIDAL update. It is not on push or PR because it needs a
-real client, and that is the whole reason the offline half exists to carry the every-PR load.
+A live pass needs a real client on a desktop, so it is not CI and there is no workflow for it. An agent runs it on
+request through the `tidal-smoke` skill (`.agents/skills/tidal-smoke/SKILL.md`): start a test instance with
+`tidal-test-instance`, build, run `scripts/smoke.ts` against that instance, read the verdicts, stop the instance.
 
-What the runner has to provide, none of which a GitHub-hosted runner has:
+```bash
+pnpm run build
+pnpm exec tsx scripts/smoke.ts --instance <name> --summary .tidal-test/smoke/summary.json
+```
 
-|                                                              | Why                                                                                                                                                          |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| label `tidal` (configurable)                                 | the workflow targets `runs-on: <runner>`                                                                                                                     |
-| TIDAL installed (Windows) or tidal-hifi at `/opt/tidal-hifi` | `setup` copies the installed app; it cannot download one                                                                                                     |
-| a desktop session                                            | `start` launches the real Electron app, and there is no headless mode                                                                                        |
-| a logged-in daily profile                                    | the instance copies `%APPDATA%\TIDAL` / `~/.config/tidal-hifi` to be logged in. Logged out, the media check reports `skipped` and everything else still runs |
-| macOS? no                                                    | `tidal.mjs` only knows `win32` and `linux`                                                                                                                   |
+The first run copies a few hundred MB into `.tidal-test/<n>/app`, once per checkout, and later runs reuse it. The checks
+themselves take seconds.
 
-The first run copies a few hundred MB into `.tidal-test/<n>/app` (hence `clean: false`, which keeps it), so it is a
-one-off cost per runner. The checks themselves take seconds.
-
-Only `summary.json` is uploaded: a Markdown table of check, verdict and reason. `observations.json` stays on the runner,
-because a logged-in run holds library titles and filesystem paths and this repository's artifacts are public. For the
-same reason the details themselves carry counts, names and shapes - never a title, an id or an account.
+`observations.json` stays in `.tidal-test/`, never in an artifact: a logged-in run holds library titles and filesystem
+paths, and this repository is public. For the same reason the details carry counts, names and shapes - never a title, an
+id or an account.

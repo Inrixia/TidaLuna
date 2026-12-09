@@ -18,7 +18,7 @@ import { scanUsedActionTypes } from "./usedActionTypes";
 import { exitCodeFor, runChecks, type Observations } from "./smokeChecks";
 
 const repo = path.resolve(import.meta.dirname, "..");
-const tidal = path.join(repo, ".claude", "skills", "tidal-test-instance", "tidal.mjs");
+const tidal = path.join(repo, ".agents", "skills", "tidal-test-instance", "tidal.mjs");
 
 const args = process.argv.slice(2);
 const flag = (name: string) => args.includes(`--${name}`);

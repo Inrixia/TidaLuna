@@ -3,7 +3,7 @@
  * no longer being applied. `applyTidalPatches` skips a patch it cannot match without logging anything, so without this
  * a TIDAL update quietly drops Luna's perf fixes.
  *
- *   node .claude/skills/tidal-test-instance/tidal.mjs dump     # writes .tidal-test/<n>/sources
+ *   node .agents/skills/tidal-test-instance/tidal.mjs dump     # writes .tidal-test/<n>/sources
  *   pnpm exec tsx scripts/checkPatches.ts [dir]
  *
  * Exits 1 when a patch that used to apply no longer does, 2 when there is no dump to check. No instance needed while it
@@ -17,7 +17,7 @@ import { checkPatches } from "../render/src/tidalPatchCheck";
 const dir = resolve(process.argv[2] ?? ".tidal-test/1/sources");
 
 const files = await readdir(dir, { recursive: true }).catch(() => {
-	console.error(`No dump at ${dir}\nDump one with: node .claude/skills/tidal-test-instance/tidal.mjs dump`);
+	console.error(`No dump at ${dir}\nDump one with: node .agents/skills/tidal-test-instance/tidal.mjs dump`);
 	process.exit(2);
 });
 // Only the renderer modules are patched; sibling folders (native) are read anyway and simply match nothing
