@@ -3,6 +3,7 @@ import quartz, { type QuartzPlugin } from "@uwu/quartz";
 // Ensure patchAction is loaded on window!
 import "./exposeTidalInternals.patchAction";
 
+import { inlineImportMeta } from "./helpers/inlineImportMeta";
 import { resolveAbsolutePath } from "./helpers/resolvePath";
 
 import { getOrCreateLoadingContainer } from "./loadingContainer";
@@ -26,8 +27,9 @@ const pendingModules: Record<string, Promise<object>> = {};
 
 const fetchCode = async (path: string) => {
 	const res = await fetch(path);
+	const code = inlineImportMeta(await res.text(), new URL(path, location.href).href);
 	// Include sourceURL so that dev tools shows things nicely under sources
-	return `${await res.text()}\n//# sourceURL=${path}`;
+	return `${code}\n//# sourceURL=${path}`;
 };
 
 // Quartz resolves a module's imports one after another, so their code is fetched ahead of time
