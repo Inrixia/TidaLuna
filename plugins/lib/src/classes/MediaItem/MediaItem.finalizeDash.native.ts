@@ -203,21 +203,25 @@ const dateFrom = (tags: MetaTags["tags"]): string | undefined => {
 	return date !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(date) && !isNaN(Date.parse(date)) ? date : undefined;
 };
 
+/**
+ * Fetch the cover artwork, or undefined when it can't be downloaded: a missing cover never stops the file being tagged.
+ * The MIME type drops Content-Type parameters (`image/jpeg; charset=binary`), which the tag writers reject.
+ */
+const fetchCover = async (coverUrl: string): Promise<{ data: Uint8Array; mimeType: string } | undefined> => {
+	try {
+		const res = await fetchTidal(coverUrl);
+		if (!res.ok) return undefined;
+		const mimeType = res.headers.get("content-type")?.split(";")[0].trim().toLowerCase() || "image/jpeg";
+		return { data: new Uint8Array(await res.arrayBuffer()), mimeType };
+	} catch {
+		return undefined;
+	}
+};
+
 const writeTags = async (path: string, { tags, coverUrl }: MetaTags): Promise<void> => {
 	// Fetch the cover before opening the file so a network failure can't interrupt the save
-	let cover: IPicture | undefined;
-	if (coverUrl !== undefined) {
-		try {
-			const res = await fetchTidal(coverUrl);
-			if (res.ok) {
-				cover = {
-					data: new Uint8Array(await res.arrayBuffer()),
-					type: "Cover (front)",
-					format: res.headers.get("content-type") ?? "image/jpeg",
-				};
-			}
-		} catch {}
-	}
+	const coverArt = coverUrl === undefined ? undefined : await fetchCover(coverUrl);
+	const cover: IPicture | undefined = coverArt && { data: coverArt.data, type: "Cover (front)", format: coverArt.mimeType };
 
 	const artists = asArray(tags.artist);
 	const albumArtists = asArray(tags.albumArtist);
@@ -286,15 +290,8 @@ const toMetadataTags = async ({ tags, coverUrl }: MetaTags): Promise<MetadataTag
 	if (artists.length > 0) metadata.artist = artists.join(", ");
 	const date = first(tags.date);
 	if (date !== undefined && !isNaN(Date.parse(date))) metadata.date = new Date(date);
-	if (coverUrl !== undefined) {
-		try {
-			const res = await fetchTidal(coverUrl);
-			if (res.ok) {
-				const mimeType = res.headers.get("content-type") ?? "image/jpeg";
-				metadata.images = [{ data: new Uint8Array(await res.arrayBuffer()), mimeType, kind: "coverFront" }];
-			}
-		} catch {}
-	}
+	const cover = coverUrl === undefined ? undefined : await fetchCover(coverUrl);
+	if (cover !== undefined) metadata.images = [{ ...cover, kind: "coverFront" }];
 	return metadata;
 };
 
