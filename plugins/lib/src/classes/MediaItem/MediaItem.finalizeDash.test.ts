@@ -321,6 +321,16 @@ describe("finalizeDashDownload", () => {
 		expect(tags.picture).toBeUndefined();
 	});
 
+	test("a cover Content-Type with parameters is still attached", async () => {
+		const path = join(dir, "cover-params.m4a");
+		await writeFile(path, await cmafAac(8));
+		stubCover(png, " Image/PNG; charset=binary ");
+
+		await finalizeDashDownload(path, metaTags());
+
+		expect((await parseFile(path)).common).toMatchObject(expectedTags);
+	});
+
 	test.each([
 		{ name: "AAC with the wrong extension", fixture: cmafAac, filename: "track.flac", mimeType: "audio/mp4" },
 		{ name: "FLAC without an extension", fixture: cmafFlac, filename: "download", mimeType: "audio/flac" },
