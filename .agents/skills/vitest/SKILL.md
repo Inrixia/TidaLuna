@@ -8,7 +8,8 @@ Default test framework and test-writing rules for JS/TS projects. Verified again
 ## Rules
 
 - Use Vitest for every JS/TS project. If touching an existing Jest suite, migrate to Vitest only when the task allows; otherwise follow the repo setup and note the Jest usage.
-- Follow the repo's existing test layout, naming (`*.test.ts` vs `*.spec.ts`), `setupFiles`, and test helpers before introducing new patterns.
+- Place tests next to the file they test (`foo.ts` + `foo.test.ts`), not in a separate `tests/` or `__tests__/` folder. If the existing repo layout does not follow this, ask the user whether to align before creating tests in a new layout.
+- Follow the repo's existing test naming (`*.test.ts` vs `*.spec.ts`), `setupFiles`, and test helpers before introducing new patterns.
 - Never run watch mode (`vitest` without `run`). Run focused tests with `vitest run <path> -t "name"`, then run `vitest run` for the suite.
 - Test behavior through the public API, not internal implementation or private calls.
 - One behavior per test, named for the behavior or the bug it prevents. Arrange-Act-Assert by layout, no `// Arrange` / `// Act` comments.

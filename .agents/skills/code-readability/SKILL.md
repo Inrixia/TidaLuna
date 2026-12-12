@@ -42,6 +42,7 @@ Readability ranks with design and performance: a reader should take in each line
 - Booleans and predicates read as yes/no, positively: `isEnabled`, `hasUser`, `isReady()`, not `notDisabled` or `shouldSkip()`.
 - Units and trust state when the type does not carry them: `timeoutMs`, `rawHtml`. Ranges: `min`/`max` inclusive limits, `first`/`last` inclusive, `begin`/`end` half-open.
 - One name per thing across the change.
+- Option names say what they do: `clearPinned`, not `pinned`.
 
 ## Comments
 
