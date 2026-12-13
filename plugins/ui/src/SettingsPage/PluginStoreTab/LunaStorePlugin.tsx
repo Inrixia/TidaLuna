@@ -47,6 +47,7 @@ export const LunaStorePlugin = React.memo(({ url }: { url: string }) => {
 				loadError={loadError}
 				author={plugin.package?.author}
 				desc={plugin.package?.description}
+				aiGenerated={plugin.package?.aiGenerated}
 			/>
 			<Typography
 				sx={{
