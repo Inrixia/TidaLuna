@@ -17,6 +17,8 @@ needs at build time, so a Luna install is still just the files esbuild wrote.
 | `app-icon.svg`, `app-icon-1024.png`, `app-icon.ico` | Icon source, the Luna settings version card (`LunaVersionInfo.tsx`), store listing artwork, and the Windows `.ico` for installers and shortcuts. `app-icon-256.png` is cropped from the 1024 to the artwork's edge, because a transparent margin inside the icon makes Windows draw the taskbar and title bar icon smaller than every icon next to it. |
 | `social-preview.png`, `social-preview.svg` | GitHub social preview and Open Graph image. Set by hand in the repository settings. |
 
+`docs/brand/artwork-preview.png` is a rendered overview of every asset above.
+
 ## Constraints
 
 - The splash is opaque and covers the window, so it must never take a click: `render/src/loadingContainer.ts` sets
@@ -32,10 +34,9 @@ needs at build time, so a Luna install is still just the files esbuild wrote.
   in the settings page is branded beyond the version card, which uses the app icon, so a theme that turns the page light
   has nothing of ours to wash out.
 - Rasters are only kept where a format is required (`.ico` for Windows, PNG for GitHub and stores). Prefer the SVG.
-- Rasters are stored as small as the format allows: recompressed losslessly, and the full-window screenshots in
-  `docs/brand/` at half scale. `app-icon-256.png` is the one file quantised to a 256 colour palette, because it is
-  inlined into the native bundle and only drawn at taskbar size. Palette compression on the gradient artwork bands
-  visibly, so the files people look at keep 24 bits.
+- Rasters are stored as small as the format allows: recompressed losslessly. `app-icon-256.png` is the one file
+  quantised to a 256 colour palette, because it is inlined into the native bundle and only drawn at taskbar size.
+  Palette compression on the gradient artwork bands visibly, so the files people look at keep 24 bits.
 
 ## Licence
 
