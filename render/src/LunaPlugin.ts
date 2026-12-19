@@ -35,6 +35,7 @@ export type PluginPackage = {
 	version?: string;
 	/** The commit the plugin was built from, when its CI set it (build/plugins/buildSource.ts) */
 	commit?: string;
+	aiGenerated?: boolean;
 	dependencies?: string[];
 	devDependencies?: string[];
 	code?: string;
