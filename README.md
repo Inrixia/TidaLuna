@@ -182,11 +182,13 @@ To develop for the luna client follow these steps:
 1. Fork this repo and clone it locally
 2. Install packages `pnpm i`
 3. Run the watch command to build `pnpm run watch`
-4. Symlink your `dist` folder to your Tidal `app` folder mentioned in the _Manual Install_ section above.
-   ```sh
-   mklink /D "%LOCALAPPDATA%\TIDAL\app-x.xx.x\resources\app" "./dist"
+4. Rename `app.asar` to `original.asar` in your Tidal `resources` folder (see _Manual Install_ above), then from the repo root symlink your `dist` folder as `app`:
+   ```cmd
+   mklink /D "%LOCALAPPDATA%\TIDAL\app-x.xx.x\resources\app" "%CD%\dist"
    ```
    or if you dont care about live reloading of `/native/injector.ts` set the `TIDALUNA_DIST_PATH` env variable to your `dist` folder path.
+
+   The symlink target must be an absolute path: a relative one like `./dist` resolves against `resources\` and the link will be broken.
 5. Launch Luna
 
 Core plugins under `/plugins` can be reloaded via Luna Settings.  
